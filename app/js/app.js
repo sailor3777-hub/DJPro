@@ -11,7 +11,7 @@ function helpBox() {
     h('p', {}, h('b', {}, 'Сочинить своё')),
     h('ol', {}, li('Во вкладке «Синтезатор» создай мелодию: щёлкай по клеткам, играй на клавишах или нажми «Придумай сам».'), li('Во вкладке «Сведение» добавь мелодии дорожками и закрась, где какая звучит.'), li('Кнопка «В деку A» отправит результат на пульт, там его можно смешать с MP3.')),
     h('p', {}, h('b', {}, 'Записать')),
-    h('ol', {}, li(PHONE ? 'Нажми «REC» вверху справа. Пишется всё, что ты слышишь из дек и студии. Готовое лежит в «Записях», а файлы WAV сохраняются в папку Music/DJPro.' : 'Нажми «Запись» вверху справа. Пишется всё, что ты слышишь из дек и студии. Готовое лежит в «Записях», оттуда сохраняется файлом WAV.')),
+    h('ol', {}, li(PHONE ? 'Нажми «REC» вверху справа. Пишется всё, что ты слышишь из дек и студии. Готовое лежит в «Записях», а файлы WAV сохраняются в папку Music/DJPro.' : 'Нажми «Запись» вверху справа. Пишется всё, что ты слышишь из дек и студии. Готовое лежит в «Записях», оттуда сохраняется файлом WAV.'), ANDROID && li('Чтобы напеть, открой «Записи» и нажми «Напеть». Надень наушники, если поёшь под музыку. Готовый голос можно загрузить на деку и смешать с музыкой.')),
     PHONE ? h('p', {}, 'Не знаешь, что делает кнопка или ручка? Подержи на ней палец. Двойное касание возвращает ручку в исходное положение.') : h('p', {}, 'Клавиши: ', k(keyLabel('Z')), ' и ', k(keyLabel('M')), ' запускают деки A и B, ', k('пробел'), ' запускает мелодию или сведение, буквы ', k('A'), '…', k('K'), ' играют на синтезаторе. Двойной щелчок по ручке возвращает её в исходное положение.')),
   [['Понятно', true]]);
 }
@@ -84,7 +84,7 @@ async function main() {
   addEventListener('blur', () => pages.synth.leave());
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) importFiles(e.dataTransfer.files, null); });
-  addEventListener('beforeunload', e => { flushStudio(); if (Recorder.on) e.preventDefault(); });
+  addEventListener('beforeunload', e => { flushStudio(); if (Recorder.on || Mic.on) e.preventDefault(); });
 
   if (ANDROID) {
     // Кнопка «Назад»: закрыть окошко, потом вернуться на пульт. false: приложение свернётся
@@ -101,11 +101,11 @@ async function main() {
   (function frame() {
     requestAnimationFrame(frame);
     try { pages[current].draw(); } catch (e) { if (!drawFailed) console.error(e); drawFailed = true; } // сбой картинки не должен останавливать звук
-    const t = fmtTime(Recorder.on ? Recorder.seconds : 0); if (time.textContent !== t) time.textContent = t;
+    const t = fmtTime(Recorder.on ? Recorder.seconds : Mic.on ? Mic.seconds : 0); if (time.textContent !== t) time.textContent = t;
   })();
 
   if (!persistent) toast('Хранилище недоступно: мелодии и записи пропадут после закрытия. Сохраняй их файлами.', true);
-  await Recorder.init().catch(e => { console.error(e); toast(L('Запись недоступна: {0}', e.message), true); });
+  await Recorder.init(Master.out).catch(e => { console.error(e); toast(L('Запись недоступна: {0}', e.message), true); });
   if (!await Store.get('kv', 'seeded')) await busy(null, firstRun);
 }
 main().catch(e => { console.error(e); toast(L('Программа не запустилась: {0}', e.message), true); });

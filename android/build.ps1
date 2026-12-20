@@ -1,5 +1,5 @@
 ﻿# Собирает DJPro.apk из папки app. Нужны только Android SDK и JDK, интернет не нужен.
-param([string]$Sdk = $env:ANDROID_HOME, [string]$Jdk = $env:JAVA_HOME, [int]$Code = 2, [string]$Name = '1.0.1')
+param([string]$Sdk = $env:ANDROID_HOME, [string]$Jdk = $env:JAVA_HOME, [int]$Code = 3, [string]$Name = '1.1.0')
 $ErrorActionPreference = 'Stop'
 if (-not $Sdk -or -not $Jdk) { throw 'Укажи -Sdk и -Jdk или задай ANDROID_HOME и JAVA_HOME' }
 $here = $PSScriptRoot; $proj = Split-Path $here

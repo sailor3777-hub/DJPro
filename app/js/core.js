@@ -191,10 +191,12 @@ class Channel {
   setReverb(v) { smooth(this.revSend.gain, v * 0.9); }
 }
 
-/* ---------- Запись мастер-выхода ---------- */
-const Recorder = {
-  on: false, parts: [], frames: 0, node: null,
-  async init() {
+/* ---------- Запись звука ---------- */
+class Tap {
+  constructor() { this.on = false; this.parts = []; this.pending = []; this.frames = 0; this.node = null; }
+  /* Модуль записи загружается один раз на всех. Возвращает функцию, создающую узел, или null */
+  static load() { return Tap.loading ||= Tap.loadModule(); }
+  static async loadModule() {
     const code = `registerProcessor('tap', class extends AudioWorkletProcessor {
       constructor(){ super(); this.b=new Int16Array(16384); this.i=0; this.on=false;
         this.port.onmessage=e=>{ if(e.data==='start'){this.i=0;this.on=true;} else {this.on=false;this.flush();this.port.postMessage('end');} }; }
@@ -208,19 +210,24 @@ const Recorder = {
     for (const [mode, u] of [['blob', url], ['data', 'data:text/javascript,' + encodeURIComponent(code)]]) {
       try {
         await ctx.audioWorklet.addModule(u);
-        this.node = new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 1, channelCount: 2, channelCountMode: 'explicit' });
-        this.mode = mode; break;
+        const make = () => new AudioWorkletNode(ctx, 'tap', { numberOfOutputs: 1, channelCount: 2, channelCountMode: 'explicit' });
+        let first = make(); URL.revokeObjectURL(url);
+        return () => { const n = first || make(); first = null; return n; };
       } catch (e) { console.warn('Модуль записи, способ ' + mode + ':', e.message); }
     }
     URL.revokeObjectURL(url);
-    if (!this.node) { this.mode = 'script'; this.node = this.scriptTap(); }
-    Master.out.connect(this.node.input || this.node); this.node.connect(ctx.destination); // сам узел молчит, но так он гарантированно работает
+    return null;
+  }
+  async init(source) {
+    const make = await Tap.load();
+    this.node = make ? make() : this.scriptTap();
+    source.connect(this.node.input || this.node); this.node.connect(ctx.destination); // сам узел молчит, но так он гарантированно работает
     this.node.port.onmessage = e => {
       if (e.data === 'end') { this.done && this.done(); return; }
       this.pending.push(e.data); this.frames += e.data.length / 2;
       if (this.pending.length >= 64) { this.parts.push(new Blob(this.pending)); this.pending = []; }
     };
-  },
+  }
   scriptTap() {
     const n = ctx.createScriptProcessor(4096, 2, 2), port = { onmessage: null, postMessage(m) { run = m === 'start'; if (!run) port.onmessage({ data: 'end' }); } };
     let run = false;
@@ -231,20 +238,57 @@ const Recorder = {
       port.onmessage({ data: out });
     };
     return { port, connect: d => n.connect(d), input: n };
-  },
+  }
   start() {
     if (!this.node) throw new Error('Модуль записи не запустился');
     this.parts = []; this.pending = []; this.frames = 0; this.on = true;
     this.node.port.postMessage('start');
-  },
-  async stop() {
+  }
+  /* level: пик, до которого поднять громкость. Тихий голос иначе потеряется рядом с музыкой */
+  async stop(level) {
     await new Promise(r => { this.done = r; this.node.port.postMessage('stop'); });
     this.on = false;
-    const parts = [...this.parts, ...this.pending];
+    const parts = [...this.parts, ...this.pending]; let peak = 0;
+    if (level) {
+      const each = async fn => { for (let i = 0; i < parts.length; i++) parts[i] = fn(new Int16Array(await new Blob([parts[i]]).arrayBuffer()), parts[i]); };
+      await each((d, part) => { for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; } return part; });
+      peak /= 32768;
+      const g = Math.min(12, level / (peak || 1));
+      await each(d => { for (let i = 0; i < d.length; i++) d[i] *= g; return new Blob([d]); });
+    }
     const blob = new Blob([wavHeader(this.frames * 4, ctx.sampleRate), ...parts], { type: 'audio/wav' });
     const dur = this.frames / ctx.sampleRate;
     this.parts = []; this.pending = [];
-    return { blob, dur };
-  },
+    return { blob, dur, peak };
+  }
   get seconds() { return this.frames / ctx.sampleRate; }
+}
+const Recorder = new Tap(); // всё, что звучит
+
+/* ---------- Микрофон ---------- */
+/* Голос пишется отдельно от музыки и в колонки не идёт, иначе телефон засвистит */
+const Mic = {
+  tap: new Tap(), input: null, meter: null, stream: null, src: null, onend: () => {},
+  get on() { return this.tap.on; },
+  get seconds() { return this.tap.seconds; },
+  async start() {
+    if (!this.input) {
+      const input = ctx.createGain(); await this.tap.init(input);
+      this.meter = ctx.createAnalyser(); this.meter.fftSize = 1024; input.connect(this.meter); this.input = input;
+    }
+    // Обработка для звонков портит пение и приглушает музыку
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    try {
+      await ctx.resume();
+      this.src = ctx.createMediaStreamSource(this.stream); this.src.connect(this.input);
+      this.stream.getAudioTracks()[0].onended = () => this.onend(); // микрофон отобрала система
+      this.tap.start();
+    } catch (e) { this.release(); throw e; }
+  },
+  async stop() { try { return await this.tap.stop(.9); } finally { this.release(); } },
+  release() {
+    if (this.src) this.src.disconnect();
+    if (this.stream) for (const t of this.stream.getTracks()) { t.onended = null; t.stop(); }
+    this.src = this.stream = null;
+  }
 };

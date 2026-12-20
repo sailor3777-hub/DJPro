@@ -270,7 +270,7 @@ function recsPage() {
   Recs.audio.onended = () => { stop(); sync(); };
   const sync = () => {
     list.replaceChildren(...Recs.items.map(r => {
-      const load = d => { const b = btn(L('В деку {0}', d.id), L('Загрузить запись на деку {0}', d.id), () => busy(b, async () => loadDeck(d, await addTrack(r.name, await Store.get('blobs', r.id)))), 'small quiet'); return b; };
+      const load = d => { const b = btn(L('В деку {0}', d.id), L('Загрузить запись на деку {0}', d.id), () => busy(b, async () => loadDeck(d, await addTrack(r.name, await Store.get('blobs', r.id), r.voice ? { bpm: 120, sure: false, dur: r.dur } : {}))), 'small quiet'); return b; };
       const p = btn(Recs.playing === r.id ? '■ Стоп' : '▶ Слушать', 'Послушать запись.', async () => {
         const was = Recs.playing; stop(); if (was !== r.id) { Recs.playing = r.id; Recs.url = URL.createObjectURL(await Store.get('blobs', r.id)); Recs.audio.src = Recs.url; Recs.audio.play(); } sync();
       }, 'small'); p.classList.toggle('on', Recs.playing === r.id);
@@ -279,16 +279,41 @@ function recsPage() {
           btn('Имя', 'Переименовать запись.', async () => { const n = await askName('Название записи', r.name); if (n) { r.name = n; await Store.put('recs', r); sync(); } }, 'small quiet'),
           btn('✕', 'Удалить запись.', async () => { if (!await confirmBox('Удалить запись?', L('«{0}» будет удалена насовсем.', r.name))) return; if (Recs.playing === r.id) stop(); await Store.del('recs', r.id); await Store.del('blobs', r.id); Recs.items = Recs.items.filter(x => x !== r); sync(); }, 'small quiet')));
     }));
-    if (!Recs.items.length) list.append(h('div', { class: 'empty' }, 'Пока пусто. Нажми «Запись» вверху справа, поиграй и нажми ещё раз: всё, что звучало, окажется здесь.'));
+    if (!Recs.items.length) list.append(h('div', { class: 'empty' }, ANDROID ? 'Пока пусто. Нажми «Напеть», чтобы записать голос, или «REC» вверху справа, чтобы записать музыку.' : 'Пока пусто. Нажми «Запись» вверху справа, поиграй и нажми ещё раз: всё, что звучало, окажется здесь.'));
   };
-  return { el: h('div', { class: 'page' }, plate('lib', h('h2', {}, 'Мои записи'), list)), draw() {}, sync };
+  if (!ANDROID) return { el: h('div', { class: 'page' }, plate('lib', h('h2', {}, 'Мои записи'), list)), draw() {}, sync };
+  const mic = btn('● Напеть', 'Записать голос с микрофона. Музыка при этом может играть: надень наушники, чтобы она не попала в запись. Ещё раз: остановить и сохранить.', () => toggleMic(mic), 'rec');
+  const level = h('canvas', { class: 'screen miclevel' });
+  Mic.onend = window.stopMic = () => { if (Mic.on && !mic.disabled) toggleMic(mic); };
+  return { el: h('div', { class: 'page' }, plate('lib', h('div', { class: 'row' }, h('h2', {}, 'Мои записи'), h('span', { class: 'grow' }), level, mic), list)), draw() {
+    const [g, w, hh] = fit(level), n = Math.floor(w / 5), v = Mic.on ? meterLevel(Mic.meter) : 0;
+    for (let i = 0; i < n; i++) { const f = i / n, on = f < v; g.fillStyle = f > .93 ? (on ? '#FF2A2A' : '#2a0c0c') : f > .8 ? (on ? '#FFB020' : '#2a200c') : on ? LED : '#0d2b24'; g.fillRect(i * 5 + 1, 2, 3.5, hh - 4); }
+  }, sync };
+}
+async function saveRec(blob, name, dur, extra) {
+  const r = { id: uid(), name, date: Date.now(), dur, ...extra };
+  try { await Store.put('blobs', blob, r.id); await Store.put('recs', r); Recs.items.unshift(r); pages.recs.sync(); toast('Запись сохранена во вкладке «Записи»'); }
+  catch (e) { console.error(e); saveFile(blob, r.name + '.wav'); toast('В хранилище не хватило места, сохраняю запись файлом', true); }
+}
+async function toggleMic(b) {
+  await busy(b, async () => {
+    if (!Mic.on) {
+      try { await Mic.start(); b.classList.add('on'); putText(b, '■ Остановить'); }
+      catch (e) {
+        console.error(e);
+        toast(e.name === 'NotAllowedError' ? 'Нет доступа к микрофону. Разреши его в настройках телефона: Приложения, DJPro, Разрешения.' : L('Запись не началась: {0}', e.message), true);
+      }
+      return;
+    }
+    const { blob, dur, peak } = await Mic.stop().finally(() => { b.classList.remove('on'); putText(b, '● Напеть'); });
+    if (peak < .001) return toast('Микрофон ничего не услышал. Проверь, не выключен ли он в шторке телефона.', true);
+    await saveRec(blob, T('Голос {0}', Recs.items.filter(r => r.voice).length + 1), dur, { voice: true });
+  });
 }
 async function toggleRecord(b) {
   if (!Recorder.on) { try { await ctx.resume(); Recorder.start(); b.classList.add('on'); if (!PHONE) putText(b, '■ Остановить'); } catch (e) { toast(L('Запись не началась: {0}', e.message), true); } return; }
   await busy(b, async () => {
     const { blob, dur } = await Recorder.stop(); b.classList.remove('on'); if (!PHONE) putText(b, '● Запись');
-    const r = { id: uid(), name: T('Запись {0}', Recs.items.length + 1), date: Date.now(), dur };
-    try { await Store.put('blobs', blob, r.id); await Store.put('recs', r); Recs.items.unshift(r); pages.recs.sync(); toast('Запись сохранена во вкладке «Записи»'); }
-    catch (e) { saveFile(blob, r.name + '.wav'); toast('В хранилище не хватило места, сохраняю запись файлом', true); }
+    await saveRec(blob, T('Запись {0}', Recs.items.length + 1), dur);
   });
 }

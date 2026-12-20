@@ -21,6 +21,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -42,11 +43,12 @@ import java.util.Collections;
 public class MainActivity extends Activity {
     private static final String TAG = "DJPro";
     private static final String HOST = "appassets.androidplatform.net"; // зарезервированный адрес, в сеть не ходит
-    private static final int PICK = 1;
+    private static final int PICK = 1, ASK_NOTIFY = 2, ASK_MIC = 3;
 
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> picking;
+    private PermissionRequest micRequest;
     private boolean serviceOn;
 
     /** Не сообщает странице, что окно скрыто: иначе в фоне тормозят таймеры и сбивается ритм мелодий. */
@@ -140,7 +142,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        if (web != null) web.evaluateJavascript("window.flushStudio && void flushStudio()", null);
+        // Свёрнутому приложению Android отдаёт с микрофона тишину, поэтому запись голоса заканчиваем и сохраняем
+        if (web != null) web.evaluateJavascript("window.flushStudio && void flushStudio(); window.stopMic && void stopMic()", null);
     }
 
     @Override
@@ -166,7 +169,35 @@ public class MainActivity extends Activity {
         picking = null;
     }
 
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        super.onRequestPermissionsResult(code, names, results);
+        if (code == ASK_MIC) answerMic();
+    }
+
+    private boolean micAllowed() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+
+    private void answerMic() {
+        PermissionRequest r = micRequest;
+        micRequest = null;
+        if (r == null) return;
+        if (micAllowed()) r.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else r.deny();
+    }
+
     private class Chrome extends WebChromeClient {
+        /** Страница просит микрофон. Камеру и прочее не даём никому, микрофон только своей странице. */
+        @Override
+        public void onPermissionRequest(PermissionRequest r) {
+            String[] want = r.getResources();
+            if (!HOST.equals(r.getOrigin().getHost()) || want.length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(want[0])) { r.deny(); return; }
+            if (micRequest != null) micRequest.deny();
+            micRequest = r;
+            if (micAllowed()) answerMic(); else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, ASK_MIC);
+        }
+
+        @Override
+        public void onPermissionRequestCanceled(PermissionRequest r) { if (r == micRequest) micRequest = null; }
+
         @Override
         public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
             if (picking != null) picking.onReceiveValue(null);
@@ -255,7 +286,7 @@ public class MainActivity extends Activity {
         if (on && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
             getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 2);
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, ASK_NOTIFY);
         }
     }
 
