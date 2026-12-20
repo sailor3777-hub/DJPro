@@ -1,0 +1,29 @@
+DJPro: запускать файлом DJPro.exe
+
+app       сама программа (не удалять)
+data      твои треки, мелодии и записи. Появляется после первого запуска.
+          Удалишь эту папку - удалишь и всё своё. Для копии скопируй папку DJPro целиком.
+launcher  исходник запускалки, для работы не нужен
+
+Короткая инструкция: кнопка "?" в программе.
+Подсказка к любой кнопке: наведи мышку и посмотри на строку внизу окна.
+Язык: список в шапке программы, рядом с кнопкой "?".
+
+--- Deutsch ---
+Starten: DJPro.exe. Sprache: Auswahlliste oben neben "?".
+app = das Programm (nicht löschen). data = deine Tracks, Melodien und Aufnahmen:
+wird der Ordner gelöscht, sind sie weg. Zum Sichern den ganzen Ordner DJPro kopieren.
+
+--- English ---
+Run DJPro.exe. Language: the list at the top, next to "?".
+app = the program (do not delete). data = your tracks, melodies and recordings:
+delete that folder and they are gone. To back up, copy the whole DJPro folder.
+
+=== Android ===
+DJPro.apk: скопируй на телефон, открой и разреши установку из этого источника.
+Нужен Android 10 или новее. Сохранённые WAV лежат в папке Music/DJPro.
+android = исходники и сборка (build.ps1). Файлы djpro.keystore и keystore-password.txt
+не удаляй и никому не отправляй: без них не выпустить обновление поверх установленного.
+
+Deutsch: DJPro.apk aufs Handy kopieren, öffnen, Installation erlauben. Ab Android 10.
+English: copy DJPro.apk to the phone, open it, allow the installation. Android 10 or newer.

@@ -1,0 +1,16 @@
+# Публикуем только перечисленное: data хранит профиль браузера и личные треки, в android лежит ключ подписи
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/ПРОЧТИ.txt
+!/app/
+!/launcher/
+!/android/
+/android/build/
+*.keystore
+*.jks
+*password*
+*.local.*
+*.apk
+*.exe

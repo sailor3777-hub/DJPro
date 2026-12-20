@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0A0B0C">
+<meta name="color-scheme" content="dark">
+<title>DJPro</title>
+<script>
+/* Если программа не смогла запуститься, пишем почему, а не оставляем пустой экран */
+addEventListener('error', function (e) {
+  if (window.appReady) return;
+  var d = document.createElement('div'), v = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1];
+  d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:99;padding:16px;background:#06120D;color:#FFB020;font:16px sans-serif';
+  d.textContent = 'DJPro: ' + (e.message || (e.target && (e.target.src || e.target.href)) || '?') + ' [Chrome ' + v + ']' +
+    (v < 119 ? ' Обнови «Android System WebView» и Chrome. / Bitte „Android System WebView“ und Chrome aktualisieren. / Please update Android System WebView and Chrome.' : '');
+  (document.body || document.documentElement).appendChild(d);
+}, true);
+/* Android передаёт ширину раскладки и признак телефона в адресе */
+{ const q = new URLSearchParams(location.search), w = +q.get('vw');
+  if (w) document.querySelector('meta[name=viewport]').content = 'width=' + w + ', user-scalable=no';
+  if (q.has('phone')) document.documentElement.classList.add('phone'); }
+</script>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="pages"></main>
+<footer id="hint" class="screen" aria-live="off"></footer>
+<div id="toasts" role="status"></div>
+<script src="js/i18n.js"></script>
+<script src="js/core.js"></script>
+<script src="js/deck.js"></script>
+<script src="js/synth.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/console.js"></script>
+<script src="js/studio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
